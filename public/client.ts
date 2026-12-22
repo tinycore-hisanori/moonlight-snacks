@@ -100,20 +100,17 @@ function entryForm(checkout: boolean, send: (name: string, body: string) => Prom
   return form;
 }
 
-let pending: { payload: string; requestId: string } | undefined;
-
 function showCart() {
   const lines = el('div', 'stack');
   const total = el('strong', 'price');
+  let pending: { payload: string; requestId: string } | undefined;
   const form = entryForm(true, async (name, note) => {
     const items = Object.entries(cart).map(([id, quantity]) => ({ productId: Number(id), quantity }));
     lines.inert = true;
     try {
       const payload = JSON.stringify([name, note, items]);
       if (pending?.payload !== payload) pending = { payload, requestId: crypto.randomUUID() };
-      const request = pending;
-      await api('orders', 'POST', { name, note, items, requestId: request.requestId });
-      if (pending !== request) return;
+      await api('orders', 'POST', { name, note, items, requestId: pending.requestId });
       pending = undefined;
       cart = {};
       save();
