@@ -50,6 +50,60 @@ test('retrying a lost checkout reply charges stock once but a new request can re
   assert.notEqual(checkout('second').id, first.id);
 });
 
+test('reopening the cart before the checkout reply creates only one order', async t => {
+  const db = openShop(':memory:');
+  t.after(() => db.close());
+  const location = { hash: '#cart' };
+  let navigate: () => void;
+  let form: { onsubmit(event: object): Promise<void> };
+  const noop = () => {};
+  const node = () => ({ append: noop, prepend: noop, replaceChildren: noop, setAttribute: noop });
+  let release!: () => void;
+  const delay = new Promise<void>(resolve => { release = resolve; });
+  let posts = 0;
+  const globals = {
+    location,
+    document: {
+      querySelector: node, querySelectorAll: () => [],
+      createElement(tag: string) {
+        const element = { ...node(), value: tag === 'input' ? 'Night Owl' : '', onsubmit: async () => {} };
+        if (tag === 'form') form = element;
+        return element;
+      }
+    },
+    window: { scrollTo: noop, setTimeout: noop, addEventListener(_: string, fn: () => void) { navigate = fn; } },
+    localStorage: { getItem: () => '{"1":1}', setItem: noop },
+    async fetch(_: string, options: RequestInit) {
+      if (!options.body) return Response.json([{ id: 1, price: 100, stock: 14 }]);
+      const { name, note, items, requestId } = JSON.parse(String(options.body));
+      const result = place(db, name, note, items, requestId);
+      if (++posts === 1) await delay;
+      return Response.json(result);
+    }
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => {
+      if (old) Object.defineProperty(globalThis, key, old);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+  }
+  await import('./public/client.ts');
+  const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+  await tick();
+  const first = form!.onsubmit({ preventDefault: noop });
+  for (const hash of ['#products', '#cart']) {
+    location.hash = hash;
+    navigate!();
+    await tick();
+  }
+  const retry = form!.onsubmit({ preventDefault: noop });
+  release();
+  await Promise.all([first, retry]);
+  assert.equal(orders(db).length, 1);
+});
+
 test('reopening preserves sales and repeated resets restore the same starting data', t => {
   const folder = mkdtempSync(join(tmpdir(), 'moonlight-'));
   t.after(() => rmSync(folder, { recursive: true }));
