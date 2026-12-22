@@ -1,0 +1,16 @@
+{
+  "name": "moonlight-snacks",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && node dist/server.js",
+    "reset": "node reset.ts",
+    "test": "npm run build && node --test --test-isolation=none --experimental-test-coverage --test-coverage-include=dist/shop.js --test-coverage-include=dist/app.js --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info dist/unit.test.js dist/api.test.js"
+  },
+  "dependencies": { "express": "^5.1.0" },
+  "devDependencies": { "@types/express": "^5.0.3", "@types/node": "^24.0.0", "typescript": "~5.9.3" }
+}

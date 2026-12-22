@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.sqlite*
+lcov.info
+coverage/
+.env*
+*.log
