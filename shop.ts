@@ -62,11 +62,12 @@ function transaction<T>(db: DatabaseSync, run: () => T): T {
 export function openShop(file = 'moonlight.sqlite', reset = false) {
   const db = new DatabaseSync(file);
   transaction(db, () => {
-    if (reset) db.exec('DROP TABLE IF EXISTS lines; DROP TABLE IF EXISTS orders; DROP TABLE IF EXISTS products; DROP TABLE IF EXISTS messages;');
+    if (reset) db.exec('DROP TABLE IF EXISTS receipts; DROP TABLE IF EXISTS lines; DROP TABLE IF EXISTS orders; DROP TABLE IF EXISTS products; DROP TABLE IF EXISTS messages;');
     db.exec(`
       CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, name TEXT, emoji TEXT, category TEXT, price INTEGER, stock INTEGER CHECK(stock >= 0));
       CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, note TEXT, total INTEGER);
       CREATE TABLE IF NOT EXISTS lines(orderId INTEGER REFERENCES orders ON DELETE CASCADE, productId INTEGER REFERENCES products, quantity INTEGER CHECK(quantity > 0), price INTEGER, PRIMARY KEY(orderId, productId));
+      CREATE TABLE IF NOT EXISTS receipts(requestId TEXT PRIMARY KEY, payload TEXT, orderId INTEGER, total INTEGER);
       CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, name TEXT, message TEXT);
     `);
     const seed = db.prepare('INSERT OR IGNORE INTO products VALUES(?,?,?,?,?,?)');
@@ -75,8 +76,16 @@ export function openShop(file = 'moonlight.sqlite', reset = false) {
   return db;
 }
 
-export function place(db: DatabaseSync, name: string, note: string, items: Item[]) {
+export function place(db: DatabaseSync, name: string, note: string, items: Item[], requestId?: string) {
   return transaction(db, () => {
+    const payload = JSON.stringify([name, note, items]);
+    if (requestId) {
+      const receipt = db.prepare('SELECT * FROM receipts WHERE requestId=?').get(requestId);
+      if (receipt) {
+        if (receipt.payload !== payload) throw new ShopError('Request ID already used for another order.', 409);
+        return { id: Number(receipt.orderId), total: Number(receipt.total) };
+      }
+    }
     const id = db.prepare('INSERT INTO orders(name,note,total) VALUES(?,?,0)').run(name, note).lastInsertRowid;
     let total = 0;
     for (const { productId, quantity } of items) {
@@ -86,6 +95,7 @@ export function place(db: DatabaseSync, name: string, note: string, items: Item[
       db.prepare('INSERT INTO lines VALUES(?,?,?,?)').run(id, productId, quantity, row.price);
     }
     db.prepare('UPDATE orders SET total=? WHERE id=?').run(total, id);
+    if (requestId) db.prepare('INSERT INTO receipts VALUES(?,?,?,?)').run(requestId, payload, id, total);
     return { id, total };
   });
 }

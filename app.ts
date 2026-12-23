@@ -13,8 +13,9 @@ export function createApp(db: DatabaseSync) {
   app.get('/api/products', (_req, res) => res.json(db.prepare('SELECT * FROM products ORDER BY id').all()));
   app.get('/api/orders', (_req, res) => res.json(orders(db)));
   app.post('/api/orders', (req, res) => {
-    const { name, note = '', items } = req.body ?? {};
-    res.status(201).json(place(db, text(name, 80), text(note, 500, false), cartLines(items)));
+    const { name, note = '', items, requestId } = req.body ?? {};
+    res.status(201).json(place(db, text(name, 80), text(note, 500, false), cartLines(items),
+      requestId === undefined ? undefined : text(requestId, 128)));
   });
   app.delete('/api/orders/:id', (req, res) => {
     const id = Number(req.params.id);

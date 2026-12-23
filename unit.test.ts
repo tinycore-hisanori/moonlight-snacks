@@ -39,6 +39,17 @@ test('failed checkout rolls back all lines; cancellation restores stock once', t
   assert.deepEqual(inventory(), before);
 });
 
+test('retrying a lost checkout response consumes stock once but a new checkout can repeat the order', t => {
+  const db = openShop(':memory:');
+  t.after(() => db.close());
+  const checkout = (key: string) => place(db, 'Night Owl', '', [{ productId: 1, quantity: 1 }], key);
+  const first = checkout('first');
+  assert.deepEqual(checkout('first'), first);
+  assert.equal(orders(db).length, 1);
+  assert.equal(db.prepare('SELECT stock FROM products WHERE id=1').get()?.stock, 13);
+  assert.notEqual(checkout('second').id, first.id);
+});
+
 test('reopening preserves sales and repeated resets restore the same starting data', t => {
   const folder = mkdtempSync(join(tmpdir(), 'moonlight-'));
   t.after(() => rmSync(folder, { recursive: true }));

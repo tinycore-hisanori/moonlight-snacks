@@ -103,11 +103,14 @@ function entryForm(checkout: boolean, send: (name: string, body: string) => Prom
 function showCart() {
   const lines = el('div', 'stack');
   const total = el('strong', 'price');
+  let pending: { payload: string; requestId: string } | undefined;
   const form = entryForm(true, async (name, note) => {
     const items = Object.entries(cart).map(([id, quantity]) => ({ productId: Number(id), quantity }));
     lines.inert = true;
     try {
-      await api('orders', 'POST', { name, note, items });
+      const payload = JSON.stringify([name.trim(), note.trim(), items]);
+      if (pending?.payload !== payload) pending = { payload, requestId: crypto.randomUUID() };
+      await api('orders', 'POST', { name, note, items, requestId: pending.requestId });
       cart = {};
       save();
       location.hash = 'orders';
