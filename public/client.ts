@@ -1,3 +1,4 @@
+import { submitCheckout } from './checkout.ts';
 import type { Product, Order, Message } from '../shop.ts';
 
 const view = document.querySelector<HTMLElement>('#view')!;
@@ -104,7 +105,7 @@ function showCart() {
   const lines = el('div', 'stack');
   const total = el('strong', 'price');
   let pending: { payload: string; requestId: string } | undefined;
-  const form = entryForm(true, async (name, note) => {
+  const form = entryForm(true, (name, note) => submitCheckout(async () => {
     const items = Object.entries(cart).map(([id, quantity]) => ({ productId: Number(id), quantity }));
     lines.inert = true;
     try {
@@ -120,7 +121,7 @@ function showCart() {
       redraw();
       throw err;
     } finally { lines.inert = false; }
-  });
+  }));
   form.prepend(el('div', 'row', el('h3', '', 'Total'), total), el('small', '', 'Night deliveries only · 8 PM – 4 AM. Daytime orders are queued for tonight.'));
   view.replaceChildren(heading('Your cart'), el('div', 'columns', lines, form));
   function redraw() {
