@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { submitCheckout } from './public/checkout.ts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,35 @@ test('failed checkout rolls back all lines; cancellation restores stock once', t
   cancel(db, Number(order.id));
   assert.throws(() => cancel(db, Number(order.id)), ShopError);
   assert.deepEqual(inventory(), before);
+});
+
+test('retrying a lost checkout response consumes stock once but a new checkout can repeat the order', t => {
+  const db = openShop(':memory:');
+  t.after(() => db.close());
+  const checkout = (key: string) => place(db, 'Night Owl', '', [{ productId: 1, quantity: 1 }], key);
+  const first = checkout('first');
+  assert.deepEqual(checkout('first'), first);
+  assert.equal(orders(db).length, 1);
+  assert.equal(db.prepare('SELECT stock FROM products WHERE id=1').get()?.stock, 13);
+  assert.notEqual(checkout('second').id, first.id);
+});
+
+test('a reopened cart cannot place another order while the first reply is pending', async t => {
+  const db = openShop(':memory:');
+  t.after(() => db.close());
+  let release!: () => void;
+  const reply = new Promise<void>(resolve => { release = resolve; });
+  const submit = (key: string) => submitCheckout(async () => {
+    place(db, 'Night Owl', '', [{ productId: 1, quantity: 1 }], key);
+    await reply;
+  });
+  const first = submit('original-form');
+  const second = submit('reopened-form');
+  release();
+  await Promise.all([first, second]);
+  assert.equal(orders(db).length, 1);
+  await submit('new-order');
+  assert.equal(orders(db).length, 2);
 });
 
 test('reopening preserves sales and repeated resets restore the same starting data', t => {
